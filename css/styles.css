@@ -663,33 +663,156 @@ main {
     color: var(--bg);
 }
 
-/* ---- Contact ---- */
+/* ---- Contact ----
+   A section head like the work groups ("Get in touch" + the plain address where
+   the years sit), then one accordion row whose panel holds the form. */
 .contact-block {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
     margin-top: clamp(4.5rem, 9vw, 6.5rem);
 }
 
-.contact-label {
-    margin-bottom: 14px;
-    font-size: 13px;
-    color: var(--muted);
+/* The row's index column carries an arrow instead of a year; at the years'
+   12px it reads as a speck. */
+.contact-block .year {
+    font-size: 15px;
 }
 
-.email {
-    display: inline-block;
-    font-family: var(--serif);
-    font-size: clamp(1.6rem, 3.4vw, 2.1rem);
+.contact-form {
+    max-width: 640px;
+    padding-top: 0.5rem;
+}
+
+.contact-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.6rem 1.5rem;
+}
+
+.field {
+    display: block;
+}
+
+.field--wide {
+    grid-column: 1 / -1;
+}
+
+/* Same voice as the figure captions. */
+.field-label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted-warm);
+    transition: color 0.2s ease;
+}
+
+.field:focus-within .field-label {
+    color: var(--fg);
+}
+
+/* Underlined fields on the same dark wash as the film slots, so typing stays
+   legible over the contact still. 16px keeps iOS from zooming the page when a
+   field takes focus. */
+.field input,
+.field textarea {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    background: rgba(20, 18, 16, 0.55);
+    border: 0;
+    border-bottom: 1px solid rgba(236, 231, 221, 0.26);
+    border-radius: 0;
+    color: var(--fg);
+    caret-color: var(--accent);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.5;
+    transition: border-color 0.2s ease;
+}
+
+.field textarea {
+    min-height: 7.5rem;
+    resize: vertical;
+}
+
+.field input:focus,
+.field textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+/* Only after the visitor has touched a field, so an empty form isn't red. */
+.field input:user-invalid,
+.field textarea:user-invalid {
+    border-color: #c96f5b;
+}
+
+/* Keep browser autofill from painting a pale box on the dark page. */
+.field input:-webkit-autofill {
+    -webkit-text-fill-color: var(--fg);
+    box-shadow: 0 0 0 100px #1d1a17 inset;
+    caret-color: var(--accent);
+}
+
+/* Honeypot: off-screen rather than display:none, which some bots skip. */
+.contact-trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+.contact-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.4rem;
+    margin-top: 1.9rem;
+}
+
+/* A .watch link's look, on a real submit button. */
+.contact-submit {
+    margin-top: 0;
+    background: transparent;
+    border-radius: 0;
+    line-height: inherit;
+    cursor: pointer;
+}
+
+.contact-submit:disabled {
+    opacity: 0.5;
+    cursor: progress;
+    background: transparent;
+    color: var(--accent);
+}
+
+.panel-body .contact-status {
+    font-size: 13.5px;
+}
+
+.panel-body .contact-status.is-error {
+    color: #d98c78;
+}
+
+/* The plain address under the form, for anyone who'd rather use their own mail. */
+.panel-body .contact-direct {
+    margin-top: 1.6rem;
+    font-size: 13.5px;
+}
+
+.contact-direct a {
     color: var(--fg);
     text-decoration: none;
     border-bottom: 1px solid rgba(236, 231, 221, 0.26);
-    padding-bottom: 3px;
+    padding-bottom: 1px;
     transition: border-color 0.25s ease;
 }
 
-.email:hover,
-.email:focus-visible {
+.contact-direct a:hover,
+.contact-direct a:focus-visible {
     outline: none;
     border-color: var(--accent);
 }
@@ -717,6 +840,7 @@ main {
 }
 
 .colophon {
+    margin-top: 2.5rem;
     font-family: var(--mono);
     font-size: 11.5px;
     letter-spacing: 0.12em;
@@ -754,10 +878,8 @@ main {
         flex: none; /* full-width stacked, not ratio-proportioned */
     }
 
-    .contact-block {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 32px;
+    .contact-fields {
+        grid-template-columns: 1fr; /* stack name/email on phones */
     }
 
     .colophon {
@@ -772,7 +894,10 @@ main {
     .row,
     .year,
     .body,
-    .media__mute {
+    .media__mute,
+    .field-label,
+    .field input,
+    .field textarea {
         transition: none;
     }
 }

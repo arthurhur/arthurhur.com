@@ -396,15 +396,52 @@
             </section>
 
             <footer class="contact-block">
-                <div class="contact-main">
-                    <div class="contact-label">Get in touch</div>
-                    <a class="email" href="mailto:arthur@arthurhur.com" data-bgimg="img/bg-contact.webp">arthur@arthurhur.com</a>
-                    <!-- <div class="socials">
-                        <a href="#">Instagram</a>
-                        <a href="#">LinkedIn</a>
-                        <a href="#">Vimeo</a>
-                    </div> -->
+                <div class="work-head">
+                    <h2 class="work-head-label">Get in touch</h2>
                 </div>
+                <!-- Same accordion as the work rows (setupAccordion wires it). The form posts
+                     to Formspree, which forwards to the inbox without the address ever
+                     appearing in the form; setupContactForm sends it with fetch. -->
+                <ul class="works">
+                    <li>
+                        <h3 class="row-heading"><button class="row" type="button" data-bgimg="img/bg-contact.webp"><span class="year" aria-hidden="true">→</span><span class="body"><span class="title">Send a message</span></span><span class="chev" aria-hidden="true"></span></button></h3>
+                        <div class="panel"><div class="panel-inner"><div class="panel-body">
+                            <form class="contact-form" action="https://formspree.io/f/xnpvpedv" method="POST">
+                                <div class="contact-fields">
+                                    <label class="field">
+                                        <span class="field-label">Name</span>
+                                        <input type="text" name="name" autocomplete="name" maxlength="100" required>
+                                    </label>
+                                    <label class="field">
+                                        <span class="field-label">Email</span>
+                                        <input type="email" name="email" autocomplete="email" maxlength="254" spellcheck="false" required>
+                                    </label>
+                                    <label class="field field--wide">
+                                        <span class="field-label">Message</span>
+                                        <textarea name="message" rows="5" maxlength="5000" required></textarea>
+                                    </label>
+                                </div>
+                                <!-- Honeypot: hidden from people and screen readers; bots that fill
+                                     every field get their submission silently dropped by Formspree. -->
+                                <div class="contact-trap" aria-hidden="true">
+                                    <label>Leave this empty <input type="text" name="_gotcha" tabindex="-1" autocomplete="off"></label>
+                                </div>
+                                <input type="hidden" name="subject" value="arthurhur.com: message from {{ name }}">
+                                <div class="contact-actions">
+                                    <button class="watch contact-submit" type="submit">Send</button>
+                                    <p class="contact-status" role="status" aria-live="polite"></p>
+                                </div>
+                            </form>
+                            <p class="contact-direct">Or email directly: <a href="mailto:arthur@arthurhur.com">arthur@arthurhur.com</a></p>
+                        </div></div></div>
+                    </li>
+                </ul>
+                <div class="work-end"></div>
+                <!-- <div class="socials">
+                    <a href="#">Instagram</a>
+                    <a href="#">LinkedIn</a>
+                    <a href="#">Vimeo</a>
+                </div> -->
                 <div class="colophon">© 2026<br>Brooklyn, NY</div>
             </footer>
         </main>

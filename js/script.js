@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const background = setupBackground();
     setupAccordion(background);
     setupJustifiedMedia();
+    setupContactForm();
 });
 
 /* ---- Justified media rows -------------------------------------------------
@@ -289,6 +290,9 @@ function setupAccordion(background) {
 
         row.setAttribute('aria-controls', id);
         row.setAttribute('aria-expanded', 'false');
+        // A collapsed panel is only clipped, not hidden, so keep its links and form
+        // fields out of the tab order (and the accessibility tree) until it opens.
+        panel.inert = true;
 
         row.addEventListener('click', () => {
             const isOpen = row.getAttribute('aria-expanded') === 'true';
@@ -309,12 +313,14 @@ function setupAccordion(background) {
                     other.setAttribute('aria-expanded', 'false');
                     const otherPanel = other.parentElement.nextElementSibling;
                     otherPanel.classList.remove('open');
+                    otherPanel.inert = true;
                     unloadEmbeds(otherPanel);
                 }
             });
 
             row.setAttribute('aria-expanded', String(willOpen));
             panel.classList.toggle('open', willOpen);
+            panel.inert = !willOpen;
 
             if (willOpen) {
                 if (hadOtherOpen) holdRowAtTop(row);
@@ -845,4 +851,58 @@ function unloadEmbeds(panel) {
     });
     // Pause the local looping clips so a collapsed panel isn't decoding video.
     panel.querySelectorAll('video.gifv').forEach((v) => v.pause());
+}
+
+/* ---- Contact form ----------------------------------------------------------
+ * Sent to Formspree (the form's action) with fetch, so the page never navigates
+ * away and the destination address never appears in the page. Formspree is the
+ * real defence: it validates server-side, silently drops anything that fills the
+ * _gotcha honeypot, and spam-filters the rest. The browser checks here (required,
+ * type=email, maxlength) are a courtesy. Nothing the visitor types is ever written
+ * back into the page; the status line is set with textContent only.
+ */
+function setupContactForm() {
+    const form = document.querySelector('.contact-form');
+    if (!form) return;
+    const button = form.querySelector('.contact-submit');
+    const status = form.querySelector('.contact-status');
+    let sending = false;
+
+    const setStatus = (text, isError = false) => {
+        status.textContent = text;
+        status.classList.toggle('is-error', isError);
+    };
+
+    // Clear a stale "sent" or error note once they start typing again.
+    form.addEventListener('input', () => {
+        if (!sending) setStatus('');
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (sending) return; // no double sends
+        sending = true;
+        button.disabled = true;
+        setStatus('Sending…');
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        try {
+            const res = await fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+            });
+            if (!res.ok) throw new Error(`Formspree responded ${res.status}`);
+            form.reset();
+            setStatus('Thanks. Your message is on its way.');
+        } catch (err) {
+            setStatus('Sorry, that didn’t go through. Please try again, or email directly below.', true);
+        } finally {
+            clearTimeout(timer);
+            sending = false;
+            button.disabled = false;
+        }
+    });
 }
