@@ -381,13 +381,17 @@ main {
     color: var(--fg);
 }
 
-/* "+" that rotates to gold "×" when the row is open */
+/* "+" that turns clockwise to a gold "×" when the row opens, and on round to
+   "+" when it closes */
 .chev {
     position: relative;
     align-self: center;
     width: 1.25rem;
     height: 1.25rem;
     color: var(--muted);
+    /* Eighth turns, counted up by setupAccordion: + at 0, × at 1, + at 2 … so it
+       always turns clockwise, opening or closing. */
+    transform: rotate(calc(var(--chev-turns, 0) * 45deg));
     transition: color 0.2s ease, transform 0.3s ease;
 }
 
@@ -420,7 +424,39 @@ main {
 
 .row[aria-expanded="true"] .chev {
     color: var(--accent);
-    transform: rotate(45deg);
+}
+
+/* The contact row once its message is sent (aria-disabled, set by
+   setupContactForm): a receipt, not a control. No "+", and none of the hover or
+   touch affordances that say "open me"; keyboard focus keeps its tint. */
+.row[aria-disabled="true"] {
+    cursor: default;
+}
+
+.row[aria-disabled="true"] .chev {
+    visibility: hidden;
+}
+
+.row[aria-disabled="true"].is-active {
+    background: none;
+}
+
+.row[aria-disabled="true"].is-active .year,
+.row[aria-disabled="true"].is-active .body,
+.row[aria-disabled="true"]:focus-visible .year,
+.row[aria-disabled="true"]:focus-visible .body {
+    transform: none;
+}
+
+@media (hover: hover) {
+    .row[aria-disabled="true"]:hover {
+        background: none;
+    }
+
+    .row[aria-disabled="true"]:hover .year,
+    .row[aria-disabled="true"]:hover .body {
+        transform: none;
+    }
 }
 
 /* ---- Expanding panel (animated via grid-template-rows 0fr -> 1fr) ---- */

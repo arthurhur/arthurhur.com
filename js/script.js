@@ -1,8 +1,8 @@
 document.addEventListener('DOMContentLoaded', () => {
     const background = setupBackground();
-    setupAccordion(background);
+    const accordion = setupAccordion(background);
     setupJustifiedMedia();
-    setupContactForm();
+    setupContactForm(accordion);
 });
 
 /* ---- Justified media rows -------------------------------------------------
@@ -274,11 +274,30 @@ function setupTouchPreview(sources, show, defaultBg, isPinned) {
  */
 function setupAccordion(background) {
     const rows = [...document.querySelectorAll('.row')];
+    // The button is wrapped in an <h3> heading, so its panel is the heading's next
+    // sibling (not the button's).
+    const panelOf = (row) => row.parentElement.nextElementSibling;
+
+    // Open or shut one row. The "+" only ever turns clockwise: every change of state
+    // adds another eighth of a turn (--chev-turns, read by .chev in the CSS), so
+    // closing carries on round to "+" instead of spinning back the way it came. A
+    // plus looks the same at every quarter turn, so the count can simply keep rising.
+    const setExpanded = (row, open) => {
+        const panel = panelOf(row);
+        if (open !== (row.getAttribute('aria-expanded') === 'true')) {
+            row._chevTurns = (row._chevTurns || 0) + 1;
+            row.style.setProperty('--chev-turns', row._chevTurns);
+        }
+        row.setAttribute('aria-expanded', String(open));
+        panel.classList.toggle('open', open);
+        // A collapsed panel is only clipped, not hidden, so keep its links and form
+        // fields out of the tab order (and the accessibility tree) until it opens.
+        panel.inert = !open;
+        if (!open) unloadEmbeds(panel);
+    };
 
     rows.forEach((row, i) => {
-        // The button is wrapped in an <h3> heading, so its panel is the
-        // heading's next sibling (not the button's).
-        const panel = row.parentElement.nextElementSibling;
+        const panel = panelOf(row);
         if (!panel || !panel.classList.contains('panel')) return;
 
         const id = `panel-${i + 1}`;
@@ -290,13 +309,13 @@ function setupAccordion(background) {
 
         row.setAttribute('aria-controls', id);
         row.setAttribute('aria-expanded', 'false');
-        // A collapsed panel is only clipped, not hidden, so keep its links and form
-        // fields out of the tab order (and the accessibility tree) until it opens.
         panel.inert = true;
 
         row.addEventListener('click', () => {
-            const isOpen = row.getAttribute('aria-expanded') === 'true';
-            const willOpen = !isOpen;
+            // A row can retire itself (the contact row, once its message is sent).
+            if (row.getAttribute('aria-disabled') === 'true') return;
+
+            const willOpen = row.getAttribute('aria-expanded') !== 'true';
 
             // If another row is open above this one, collapsing it shrinks the page
             // above the row we just clicked and carries it upward — past the top of the
@@ -309,18 +328,10 @@ function setupAccordion(background) {
 
             // Single-open: collapse any other expanded row and stop its film(s).
             rows.forEach((other) => {
-                if (other !== row) {
-                    other.setAttribute('aria-expanded', 'false');
-                    const otherPanel = other.parentElement.nextElementSibling;
-                    otherPanel.classList.remove('open');
-                    otherPanel.inert = true;
-                    unloadEmbeds(otherPanel);
-                }
+                if (other !== row) setExpanded(other, false);
             });
 
-            row.setAttribute('aria-expanded', String(willOpen));
-            panel.classList.toggle('open', willOpen);
-            panel.inert = !willOpen;
+            setExpanded(row, willOpen);
 
             if (willOpen) {
                 if (hadOtherOpen) holdRowAtTop(row);
@@ -328,11 +339,22 @@ function setupAccordion(background) {
                 const bgimg = row.dataset.bgimg;
                 background.pin(bgimg ? `url("${bgimg}")` : '');
             } else {
-                unloadEmbeds(panel);
                 background.unpin();
             }
         });
     });
+
+    return {
+        // Shut a row from outside, exactly as clicking it closed would. (Called
+        // directly rather than via row.click(): on touch, a scroll that began on a
+        // row arms setupTouchPreview's click-swallow, which would eat a synthetic
+        // click.)
+        close(row) {
+            if (row.getAttribute('aria-expanded') !== 'true') return;
+            setExpanded(row, false);
+            background.unpin();
+        },
+    };
 }
 
 // As a sibling panel above `row` animates closed, the row rides upward with the
@@ -861,11 +883,12 @@ function unloadEmbeds(panel) {
  * type=email, maxlength) are a courtesy. Nothing the visitor types is ever written
  * back into the page; the status line is set with textContent only.
  */
-function setupContactForm() {
+function setupContactForm(accordion) {
     const form = document.querySelector('.contact-form');
     if (!form) return;
     const button = form.querySelector('.contact-submit');
     const status = form.querySelector('.contact-status');
+    const row = form.closest('.panel').previousElementSibling.querySelector('.row');
     let sending = false;
 
     const setStatus = (text, isError = false) => {
@@ -873,7 +896,21 @@ function setupContactForm() {
         status.classList.toggle('is-error', isError);
     };
 
-    // Clear a stale "sent" or error note once they start typing again.
+    // Once it's sent, the row itself is the receipt: the panel folds shut and
+    // "Send a message" becomes "Sent", which can't be reopened. aria-disabled rather
+    // than disabled, so the row can still take focus (it was on Send, now inside a
+    // closed, inert panel) and be read out as "Sent". Send stays disabled beneath.
+    const markSent = () => {
+        form.reset();
+        setStatus('');
+        button.textContent = 'Sent';
+        row.querySelector('.title').textContent = 'Sent';
+        row.setAttribute('aria-disabled', 'true');
+        accordion.close(row);
+        row.focus({ preventScroll: true });
+    };
+
+    // Clear a stale error once they start typing again.
     form.addEventListener('input', () => {
         if (!sending) setStatus('');
     });
@@ -895,14 +932,14 @@ function setupContactForm() {
                 signal: controller.signal,
             });
             if (!res.ok) throw new Error(`Formspree responded ${res.status}`);
-            form.reset();
-            setStatus('Thanks. Your message is on its way.');
         } catch (err) {
             setStatus('Sorry, that didn’t go through. Please try again, or email directly below.', true);
+            button.disabled = false;
+            return;
         } finally {
             clearTimeout(timer);
             sending = false;
-            button.disabled = false;
         }
+        markSent();
     });
 }
