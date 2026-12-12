@@ -1,8 +1,8 @@
 document.addEventListener('DOMContentLoaded', () => {
     const background = setupBackground();
-    const accordion = setupAccordion(background);
+    setupAccordion(background);
     setupJustifiedMedia();
-    setupContactForm(accordion);
+    setupContactForm();
 });
 
 /* ---- Justified media rows -------------------------------------------------
@@ -312,9 +312,6 @@ function setupAccordion(background) {
         panel.inert = true;
 
         row.addEventListener('click', () => {
-            // A row can retire itself (the contact row, once its message is sent).
-            if (row.getAttribute('aria-disabled') === 'true') return;
-
             const willOpen = row.getAttribute('aria-expanded') !== 'true';
 
             // If another row is open above this one, collapsing it shrinks the page
@@ -343,18 +340,6 @@ function setupAccordion(background) {
             }
         });
     });
-
-    return {
-        // Shut a row from outside, exactly as clicking it closed would. (Called
-        // directly rather than via row.click(): on touch, a scroll that began on a
-        // row arms setupTouchPreview's click-swallow, which would eat a synthetic
-        // click.)
-        close(row) {
-            if (row.getAttribute('aria-expanded') !== 'true') return;
-            setExpanded(row, false);
-            background.unpin();
-        },
-    };
 }
 
 // As a sibling panel above `row` animates closed, the row rides upward with the
@@ -877,18 +862,22 @@ function unloadEmbeds(panel) {
 
 /* ---- Contact form ----------------------------------------------------------
  * Sent to Formspree (the form's action) with fetch, so the page never navigates
- * away and the destination address never appears in the page. Formspree is the
+ * away and the destination address never appears in the form. Formspree is the
  * real defence: it validates server-side, silently drops anything that fills the
- * _gotcha honeypot, and spam-filters the rest. The browser checks here (required,
- * type=email, maxlength) are a courtesy. Nothing the visitor types is ever written
- * back into the page; the status line is set with textContent only.
+ * _gotcha honeypot, and spam-filters the rest. The checks here are a courtesy to
+ * the visitor. Nothing they type is ever written back into the page; the status
+ * line is set with textContent only.
  */
-function setupContactForm(accordion) {
+function setupContactForm() {
     const form = document.querySelector('.contact-form');
     if (!form) return;
     const button = form.querySelector('.contact-submit');
     const status = form.querySelector('.contact-status');
-    const row = form.closest('.panel').previousElementSibling.querySelector('.row');
+    const fold = form.querySelector('.contact-fold');
+    const nameField = form.elements.name;
+    const emailField = form.elements.email;
+    const messageField = form.elements.message;
+    const RETRY = ' Please try again, or email directly below.';
     let sending = false;
 
     const setStatus = (text, isError = false) => {
@@ -896,50 +885,101 @@ function setupContactForm(accordion) {
         status.classList.toggle('is-error', isError);
     };
 
-    // Once it's sent, the row itself is the receipt: the panel folds shut and
-    // "Send a message" becomes "Sent", which can't be reopened. aria-disabled rather
-    // than disabled, so the row can still take focus (it was on Send, now inside a
-    // closed, inert panel) and be read out as "Sent". Send stays disabled beneath.
-    const markSent = () => {
-        form.reset();
-        setStatus('');
-        button.textContent = 'Sent';
-        row.querySelector('.title').textContent = 'Sent';
-        row.setAttribute('aria-disabled', 'true');
-        accordion.close(row);
-        row.focus({ preventScroll: true });
+    // What the browser's own checks let through: a name or message of nothing but
+    // spaces, and an address with no dot after the @ (name@gmail), which passes
+    // type=email but isn't deliverable. Marks the first field at fault with a
+    // message the browser shows like its own; typing in that field clears it.
+    const findProblem = () => {
+        const checks = [
+            [nameField, nameField.value.trim() !== '', 'Please fill out this field.'],
+            [emailField, /^[^@\s]+@[^@\s]+\.[^@\s.]+$/.test(emailField.value),
+                'Please enter a full email address, like name@example.com.'],
+            [messageField, messageField.value.trim() !== '', 'Please fill out this field.'],
+        ];
+        const failing = checks.find(([, ok]) => !ok);
+        if (!failing) return null;
+        failing[0].setCustomValidity(failing[2]);
+        return failing[0];
     };
 
-    // Clear a stale error once they start typing again.
-    form.addEventListener('input', () => {
+    // Typing clears that field's custom message and any stale error.
+    form.addEventListener('input', (e) => {
+        if (e.target.setCustomValidity) e.target.setCustomValidity('');
         if (!sending) setStatus('');
+    });
+
+    // ⌘+Enter (Ctrl+Enter off the Mac) sends from any field, the message box
+    // included, where plain Enter is a new line. It goes through the Send button,
+    // so every check runs and a disabled Send (sending, or already sent) ignores it.
+    // The Enter that confirms an IME composition (Japanese, Chinese…) isn't a send;
+    // Safari flags that one only by keyCode 229. A held key sends once.
+    form.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+        if (e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        if (!e.repeat) button.click();
     });
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if (sending) return; // no double sends
+        if (sending || form.classList.contains('is-sent')) return; // one send, once
+        if (findProblem()) {
+            form.reportValidity(); // shows the message on the field and focuses it
+            return;
+        }
         sending = true;
         button.disabled = true;
         setStatus('Sending…');
 
+        // Give up after 15s (a stalled connection would otherwise hang on "Sending…").
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15000);
+        let res = null;
         try {
-            const res = await fetch(form.action, {
+            res = await fetch(form.action, {
                 method: 'POST',
                 body: new FormData(form),
                 headers: { Accept: 'application/json' },
                 signal: controller.signal,
             });
-            if (!res.ok) throw new Error(`Formspree responded ${res.status}`);
         } catch (err) {
-            setStatus('Sorry, that didn’t go through. Please try again, or email directly below.', true);
-            button.disabled = false;
-            return;
+            // offline, blocked, or timed out: handled below as a failure
         } finally {
             clearTimeout(timer);
-            sending = false;
         }
-        markSent();
+
+        if (!res || !res.ok) {
+            // Formspree names any field it refuses; the address is the one a
+            // visitor can fix, so point at it. Anything else gets the general note.
+            const data = res ? await res.json().catch(() => null) : null;
+            const errors = data && Array.isArray(data.errors) ? data.errors : [];
+            if (errors.some((err) => err && err.field === 'email')) {
+                emailField.setCustomValidity('Please check this email address.');
+                setStatus('That email address didn’t go through. Please check it.', true);
+                emailField.focus();
+            } else if (!navigator.onLine) {
+                setStatus('You seem to be offline.' + RETRY, true);
+            } else {
+                setStatus('Sorry, that didn’t go through.' + RETRY, true);
+            }
+            button.disabled = false;
+            sending = false;
+            return;
+        }
+
+        // Sent: the fields fold away (.is-sent), Send becomes a spent "Sent", and the
+        // thanks sits beside it. The panel stays open; the fields go inert so nothing
+        // hidden can be tabbed to. If focus was in the form (now inert or disabled
+        // under it), hand it to the thanks so keyboard and screen-reader users land
+        // there; if they've moved on elsewhere meanwhile, leave them be.
+        const focusWasHere = form.contains(document.activeElement)
+            || document.activeElement === document.body;
+        form.reset();
+        form.classList.add('is-sent');
+        fold.inert = true;
+        button.textContent = 'Sent';
+        setStatus('Thanks. Your message is on its way.');
+        sending = false;
+        if (focusWasHere) status.focus({ preventScroll: true });
     });
 }

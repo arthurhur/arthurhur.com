@@ -426,39 +426,6 @@ main {
     color: var(--accent);
 }
 
-/* The contact row once its message is sent (aria-disabled, set by
-   setupContactForm): a receipt, not a control. No "+", and none of the hover or
-   touch affordances that say "open me"; keyboard focus keeps its tint. */
-.row[aria-disabled="true"] {
-    cursor: default;
-}
-
-.row[aria-disabled="true"] .chev {
-    visibility: hidden;
-}
-
-.row[aria-disabled="true"].is-active {
-    background: none;
-}
-
-.row[aria-disabled="true"].is-active .year,
-.row[aria-disabled="true"].is-active .body,
-.row[aria-disabled="true"]:focus-visible .year,
-.row[aria-disabled="true"]:focus-visible .body {
-    transform: none;
-}
-
-@media (hover: hover) {
-    .row[aria-disabled="true"]:hover {
-        background: none;
-    }
-
-    .row[aria-disabled="true"]:hover .year,
-    .row[aria-disabled="true"]:hover .body {
-        transform: none;
-    }
-}
-
 /* ---- Expanding panel (animated via grid-template-rows 0fr -> 1fr) ---- */
 .panel {
     display: grid;
@@ -721,6 +688,25 @@ main {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1.6rem 1.5rem;
+    padding-bottom: 1.9rem; /* the gap above Send; folds away with the fields */
+}
+
+/* Once sent, the fields fold away like a closing panel (same 0fr trick), leaving
+   Send, now "Sent", with the thanks beside it. */
+.contact-fold {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 0.35s ease, opacity 0.25s ease;
+}
+
+.contact-fold-inner {
+    overflow: hidden;
+    min-height: 0;
+}
+
+.contact-form.is-sent .contact-fold {
+    grid-template-rows: 0fr;
+    opacity: 0;
 }
 
 .field {
@@ -806,7 +792,6 @@ main {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem 1.4rem;
-    margin-top: 1.9rem;
 }
 
 /* A .watch link's look, on a real submit button. */
@@ -825,8 +810,18 @@ main {
     color: var(--accent);
 }
 
+.contact-form.is-sent .contact-submit {
+    cursor: default;
+}
+
 .panel-body .contact-status {
     font-size: 13.5px;
+}
+
+/* Focus lands here after a send (script), purely so keyboard users keep their
+   place; it isn't a control, so no ring. */
+.contact-status:focus {
+    outline: none;
 }
 
 .panel-body .contact-status.is-error {
@@ -933,7 +928,8 @@ main {
     .media__mute,
     .field-label,
     .field input,
-    .field textarea {
+    .field textarea,
+    .contact-fold {
         transition: none;
     }
 }
